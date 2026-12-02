@@ -211,7 +211,7 @@
   function tabelaMetodo(vs) {
     const linha = (rot, f, un = '') => `<tr><th>${rot}</th>${vs.map(c => `<td>${f(c)}${un && f(c) !== '—' ? ` <small>${un}</small>` : ''}</td>`).join('')}</tr>`;
     const unico = (f) => { const v = [...new Set(vs.map(f))]; return v.length === 1 ? v[0] : v.join(' / '); };
-    return `<table class="ct-meth">
+    return `<div class="ct-meth-wrap"><table class="ct-meth${vs.length > 4 ? ' ct-meth-compacta' : ''}">
       <thead><tr><th></th>${vs.map(c => `<th><i class="sw" style="background:${corClara(c.alvo)}"></i> ${esc(c.nome)}</th>`).join('')}</tr></thead>
       <tbody>
         <tr class="sec"><th colspan="${vs.length + 1}">Ensaio</th></tr>
@@ -240,7 +240,7 @@
         <tr><td colspan="${vs.length + 1}" class="ct-formula">δ<sub>o</sub> = K²(1 − ν²) / (2 R<sub>p0,2</sub> E) + r<sub>p</sub> · V<sub>p</sub>, com r<sub>p</sub> = 0,4 (W − a<sub>o</sub>) / (0,6 a<sub>o</sub> + 0,4 W + z) e V<sub>p</sub> = V − F / k<sub>V</sub> (Figura 17)</td></tr>
         ${linha('Ponto característico', c => esc((c.registro.ponto_tipo || '—').replace(/ sem pop-in.*$/, '')))}
         ${linha('Classe do valor', c => `<b>${esc(c.calc.classe || '—')}</b> · ${esc(c.calc.simbolo || '')}`)}
-      </tbody></table>
+      </tbody></table></div>
       <p class="ct-note">As propriedades R<sub>p0,2</sub>, R<sub>m</sub> e E acima são as <b>entradas</b> da planilha — confira se correspondem ao material a ${esc(unico(c => br(c.ensaio.temp, 0)))} °C (a tração do site foi feita à temperatura ambiente).</p>`;
   }
 
@@ -431,7 +431,11 @@
     let X0 = Math.min(0, ...vs.map(c => Math.min(...CV[c.cp][V.x])));
     let Y0 = Math.min(0, ...vs.map(c => Math.min(...CV[c.cp][V.y])));
     let px = passoAte(X1 - X0, Math.max(3, Math.floor(iw / 80))), py = passoBom(Y1 - Y0, Math.max(4, Math.min(8, ih / 55)));
-    X1 = Math.ceil(X1 / px) * px; Y1 = Math.ceil(Y1 / py) * py; X0 = Math.floor(X0 / px) * px; Y0 = Math.floor(Y0 / py) * py;
+    if (V.y === 'F') py = 2;                                 // força: marcas de 2 em 2 kN
+    X1 = Math.ceil(X1 / px) * px; Y1 = Math.ceil(Y1 / py) * py;
+    Y0 = V.y === 'F' ? Math.floor(Y0) : Math.floor(Y0 / py) * py;   // força: começa no inteiro abaixo do mínimo (ex.: −1)
+    // Força × CMOD: eixo x começa em −0,02 mm (todos os pontos medidos ficam acima disso); demais vistas: múltiplo do passo
+    X0 = vista === 'FV' && X0 >= -0.02 ? -0.02 : Math.floor(X0 / px) * px;
     const base = { X0, X1, Y0, Y1 };
     if (G.fixo) ({ x0: X0, x1: X1, y0: Y0, y1: Y1 } = G.fixo);
     else if (G.zoom) ({ x0: X0, x1: X1, y0: Y0, y1: Y1 } = G.zoom);
@@ -751,12 +755,20 @@
         svgEl('line', { x1: X, x2: X, y1: y(s.m - s.sd), y2: y(s.m + s.sd), stroke: cor, 'stroke-width': 1.4 }, svg);
         svgEl('line', { x1: X - 14, x2: X + 14, y1: y(s.m), y2: y(s.m), stroke: cor, 'stroke-width': 2.4 }, svg);
       }
-      cps.forEach((c, j) => {
-        const off = (j - (cps.length - 1) / 2) * 10;
-        svgEl('circle', { cx: X + off, cy: y(fv(c)), r: 5.5, fill: cor, stroke: '#fff', 'stroke-width': 1.5 }, svg);
-        // última condição: rótulo à esquerda do ponto, para não sair do gráfico
-        const esq = i === cs.length - 1 && cs.length > 1;
-        svgEl('text', { x: X + off + (esq ? -11 : 11), y: y(fv(c)) + 5, class: 'lbl', 'text-anchor': esq ? 'end' : 'start' }, svg).textContent = `${c.nome}: ${br(fv(c), d)}`;
+      // rótulos: 1ª condição à esquerda dos pontos, as demais à direita (blocos não se cruzam no meio);
+      // empilhados com 20 px no mínimo entre si; texto curto (a condição já está no eixo)
+      const esq = i === 0 && cs.length > 1, GAP = 20;
+      const pts = cps.map((c, j) => ({ c, px: X + (j - (cps.length - 1) / 2) * 10, py: y(fv(c)) })).sort((p, q) => p.py - q.py);
+      pts.forEach((p, k) => { p.ly = k ? Math.max(p.py, pts[k - 1].ly + GAP) : p.py; });
+      const desvio = pts.length ? (pts.reduce((t, p) => t + p.ly - p.py, 0) / pts.length) : 0;   // recentra o bloco
+      pts.forEach(p => { p.ly -= desvio; });
+      for (let k = 1; k < pts.length; k++) pts[k].ly = Math.max(pts[k].ly, pts[k - 1].ly + GAP);
+      pts.forEach(p => {
+        const lx = X + (esq ? -28 : 28);
+        if (Math.abs(p.ly - p.py) > 2 || pts.length > 1)
+          svgEl('line', { x1: p.px, y1: p.py, x2: lx + (esq ? 4 : -4), y2: p.ly, stroke: cor, 'stroke-width': 1, opacity: .6 }, svg);
+        svgEl('circle', { cx: p.px, cy: p.py, r: 5.5, fill: cor, stroke: '#fff', 'stroke-width': 1.5 }, svg);
+        svgEl('text', { x: lx, y: p.ly + 5, class: 'lbl', 'text-anchor': esq ? 'end' : 'start' }, svg).textContent = `${p.c.cp}: ${br(fv(p.c), d)}`;
       });
     });
   }
@@ -811,13 +823,13 @@
         <button type="button" class="btn ct-mini" id="ct-cmp-btn" ${selComp.size === 2 ? '' : 'disabled'}>Comparar lado a lado (${selComp.size}/2)</button></div>
       ${vs.map(c => `<section class="ct-gal-cp">
         <h3 class="ct-h3"><i class="sw" style="background:${corClara(c.alvo)}"></i> ${esc(c.nome)} <small>${esc(nomeCond(c.alvo))} · ${esc(c.orient)} · δ = ${br(delta(c), 4)} mm · a<sub>o</sub> = ${br(c.geom.a_o, 3)} mm</small></h3>
-        <div class="ct-gal">${c.imagens.map((im, i) => `<figure class="ct-fig">
+        <div class="ct-gal">${c.imagens.map((im, i) => im.tipo !== 'medicao' ? '' : `<figure class="ct-fig">
           <button type="button" class="ct-img" data-img="${esc(c.cp)}|${i}" aria-label="Ampliar ${esc(im.titulo)}"><img src="${esc(im.src)}" alt="${esc(c.nome)} · ${esc(im.titulo)}" loading="lazy"></button>
           <figcaption><b>${esc(im.titulo)}</b><small>${esc(im.arquivo)}${im.czi ? ` · original ${esc(im.czi)}` : ''}</small>
             <label class="chk"><input type="checkbox" data-sel="${esc(c.cp)}|${i}" ${selComp.has(`${c.cp}|${i}`) ? 'checked' : ''}> comparar</label></figcaption>
         </figure>`).join('')}</div>
       </section>`).join('')}
-      <p class="ct-note">Identificação de mecanismos de fratura (clivagem, dimples, fratura intergranular etc.) não é feita automaticamente: requer análise por MEV e interpretação. As imagens mostram a superfície de fratura, a frente da pré-trinca e as medições usadas no cálculo de a<sub>o</sub>.</p>`;
+      <p class="ct-note">Identificação de mecanismos de fratura (clivagem, dimples, fratura intergranular etc.) não é feita automaticamente: requer análise por MEV e interpretação. As imagens mostram a superfície de fratura com as nove medidas de a<sub>j</sub> usadas no cálculo de a<sub>o</sub>.</p>`;
   }
   const lb = document.createElement('div');
   lb.className = 'lb ct-lb';
@@ -873,7 +885,9 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-img]');
     if (b) {
-      const todas = visiveis().flatMap(c => c.imagens.map((_, i) => `${c.cp}|${i}`));
+      // na Fractografia só aparecem (e navegam) as superfícies de fratura com as nove medidas
+      const soMedicao = !!b.closest('#ct-frat');
+      const todas = visiveis().flatMap(c => c.imagens.map((im, i) => (!soMedicao || im.tipo === 'medicao') ? `${c.cp}|${i}` : null)).filter(Boolean);
       lb.dataset.modo = 'uma';
       abrirLb(todas, todas.indexOf(b.dataset.img));
       return;

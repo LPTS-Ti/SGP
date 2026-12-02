@@ -91,3 +91,12 @@
 .lb .lb-prev { left: 10px; }
 .lb .lb-next { right: 10px; }
 .lb-pos { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-left: auto; }
+
+/* ===== EBSD do Como Recebido (usa o layout do EBSD do Kit 1, css/kit1.css) ===== */
+.cr-panel .cr-eb { overflow: visible; padding-top: 4px; }
+.cr-panel .cr-eb .eb-main { min-height: 460px; }
+.eb-lb .lb-one .cr-eb-leg { position: absolute; right: 12px; bottom: 12px; width: 140px; height: auto; background: #fff; border-radius: 4px; }
+.cr-tex { margin-top: 4px; }
+.cr-tex-imgs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cr-tex-imgs .eb-map { aspect-ratio: 2080 / 1284; }
+@media (max-width: 760px) { .cr-tex-imgs { grid-template-columns: 1fr; } }

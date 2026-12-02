@@ -157,3 +157,77 @@
 .k1-table .mg-link .arrow { color: var(--accent); transition: transform .2s ease; }
 .k1-table .mg-link:hover, .k1-table .mg-link:focus-visible { color: var(--accent); border-bottom-color: var(--accent); outline: none; }
 .k1-table .mg-link:hover .arrow { transform: translateX(4px); }
+
+/* ===== Kit 1 · EBSD ===== */
+.eb-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-top: 14px; padding-right: 4px; }
+.eb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; }
+.eb-mag { display: flex; gap: 6px; }
+.eb-mag .chip, .eb-top .chip { font-family: var(--mono); font-size: 12px; }
+.eb-info { display: flex; gap: 18px; margin: 0; }
+.eb-info div { display: flex; gap: 6px; align-items: baseline; }
+.eb-info dt { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.eb-info dd { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--ink); }
+.eb-fases { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.eb-f { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.eb-f i { width: 10px; height: 10px; border-radius: 2px; }
+.eb-f b { font-family: var(--mono); color: var(--ink); font-weight: 500; }
+.eb-cont .eb-f { font-family: var(--mono); font-size: 12px; }
+.eb-main { flex: 1; min-height: 420px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 460px); gap: 14px; }
+.eb-maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; min-height: 0; }
+.eb-maps[style*="--n:3"] .eb-map:first-child { grid-row: span 2; }
+.eb-map { position: relative; padding: 0; background: #fff; border: 1px solid #d5dadf; border-radius: 6px; overflow: hidden; cursor: zoom-in; min-height: 0; }
+.eb-map img { position: absolute; inset: 6px 6px 26px; width: calc(100% - 12px); height: calc(100% - 32px); object-fit: contain; }
+.eb-map span { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; font-size: 12px; font-weight: 500; color: #1f262d; background: #f1f3f5; text-align: left; }
+.eb-map:hover, .eb-map:focus-visible { border-color: var(--accent); outline: none; }
+.eb-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.eb-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.eb-chart figcaption { font-size: 13px; color: var(--ink); font-weight: 500; }
+.eb-leg { display: flex; flex-wrap: wrap; gap: 6px; }
+.eb-leg .chip { font-size: 12px; padding: 3px 10px; }
+.eb-leg .chip:not(.on) { opacity: .45; }
+.eb-side { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; min-height: 0; }
+.eb-side .eb-chart { min-height: 0; }
+.eb-side .eb-plot { flex: 1; height: auto; min-height: 150px; }
+.eb-chart .eb-plot { background: #fff; border-color: #d5dadf; }
+.eb-plot { position: relative; height: 260px; min-height: 0; background: #fff; border-color: #d5dadf; }
+.eb-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; font-family: var(--mono); }
+.eb-plot .ax text { font-size: 12px; fill: #4a5560; }
+/* títulos dos eixos em preto e negrito (seletor mais específico que o .ch-chart .ax .ttl do charpy.css) */
+.ch-chart.eb-plot .ax .ttl { font-family: var(--sans); font-size: 13px; fill: #000; font-weight: 700; }
+.eb-plot .grid { stroke: #e6e9ec; }
+.eb-plot .base { stroke: #8a949d; }
+.eb-nota { font-size: 12px; color: var(--ink-3); line-height: 1.5; margin: 0; }
+.eb-tab-wrap { overflow: auto; }
+.eb-tab { font-size: 13px; }
+.eb-tab td, .eb-tab th { white-space: nowrap; padding: 6px 10px; }
+.eb-tab td.en { color: var(--accent); }
+.eb-lb .lb-one { background: #fff; border-radius: 6px; }
+@media (max-width: 860px) {
+  .eb-main { grid-template-columns: 1fr; }
+  .eb-maps { grid-auto-rows: 180px; }
+  .eb-side .eb-plot { height: 240px; flex: none; }
+  .eb-charts { grid-template-columns: 1fr; }
+  .eb-info { flex-wrap: wrap; }
+}
+
+#eb-comp .eb-plot { height: 210px; }
+#eb-comp .eb-tab-wrap { flex: none; }
+
+/* EBSD · valores de tamanho de grão (no lugar do gráfico de ECD) */
+.eb-side { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; min-height: 0; }
+.eb-ecd { gap: 6px; }
+.eb-ecd-t { font-size: 13px; color: var(--ink); font-weight: 500; margin: 0; }
+.eb-ecd-tab { width: 100%; border-collapse: collapse; font-size: 12px; }
+.eb-ecd-tab th { font-family: var(--mono); font-weight: 400; font-size: 10.5px; color: var(--ink-3); text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.eb-ecd-tab th:first-child, .eb-ecd-tab td:first-child { text-align: left; }
+.eb-ecd-tab thead tr:first-child th { text-align: center; color: var(--ink-2); }
+.eb-ecd-tab td { font-family: var(--mono); text-align: right; padding: 6px; border-bottom: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
+.eb-ecd-tab td:first-child { font-family: var(--sans); color: var(--ink-2); }
+.eb-ecd-tab i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+#eb-comp .eb-charts { align-items: start; }
+
+.eb-side .eb-plot { min-height: 190px; }
+
+/* cabeçalhos das tabelas de EBSD em branco e negrito (legibilidade) */
+.eb-ecd-tab th, .eb-ecd-tab thead tr:first-child th, .eb-tab th { color: #fff; font-weight: 700; }
+.eb-ecd-tab th { font-size: 11.5px; }

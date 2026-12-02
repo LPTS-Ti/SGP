@@ -163,3 +163,18 @@ tr.ct-det td { background: var(--bg-2) !important; text-align: left; white-space
 #ct-chart .tr-zoom .tr-zpct { font-size: 13px; }
 #ct-chart .tr-zoom button { font-size: 13px; height: 30px; }
 .ct-mini-chart { height: 300px; }
+
+/* gráfico das curvas: ocupa todo o espaço livre da tela (sem rolagem) */
+@media (min-width: 861px) {
+  [data-id="ctod-curvas"] .ct-body { padding-top: 6px; }   /* largura original (coluna lateral clamp(260px, 24vw, 340px)) */
+  /* nota mais compacta: devolve alguns pixels de altura ao gráfico */
+  [data-id="ctod-curvas"] #ct-nota { font-size: 11.5px; line-height: 1.4; }
+  [data-id="ctod-curvas"] .tr-left { gap: 6px; }
+}
+
+/* tabela de metodologia com muitos CPs: compacta e com rolagem horizontal se ainda não couber */
+.ct-meth-wrap { overflow-x: auto; }
+.ct-meth-compacta { font-size: 11.5px; }
+.ct-meth-compacta th, .ct-meth-compacta td { padding: 5px 6px; }
+.ct-meth-compacta thead th { font-size: 11px; }
+.ct-meth-compacta tbody th { width: 24%; }

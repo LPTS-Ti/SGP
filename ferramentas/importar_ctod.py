@@ -49,7 +49,14 @@ PASTAS_IGNORADAS = {'testes'}
 EXCLUIR_IMAGENS = {
     'CT16': ('fratura 1.png', 'fratura 2.png'),
     'CT22': ('fratura 1.png', 'fratura 2.png', 'medida da trinca.png'),
+    #   CT18: as duas superfícies de fratura sem medidas (TRINCA_LADO1/2) — repetidas pela TRINCA_MEDIDA
+    'CT18': ('TRINCA_LADO1.png', 'TRINCA_LADO2.png'),
+    'CT23': ('TRINCA_LADO1.png', 'TRINCA_LADO2.png'),
+    'CT24': ('TRINCA_LADO1.png', 'TRINCA_LADO2.png'),
 }
+# imagens cujo nome não indica o tipo (só o nome do CP): tipo definido aqui
+TIPO_ARQUIVO = {('CT24', 'CT24 - 6CL.tif'): 'entalhe'}
+EXT_IMG = ('.png', '.jpg', '.jpeg', '.tif', '.tiff')
 
 ORIENT = {'CL': 'C-L', 'LC': 'L-C', 'LT': 'L-T', 'TL': 'T-L', 'C': 'C', 'L': 'L'}
 
@@ -108,27 +115,35 @@ def cabecalho_mts(p):
 
 
 def tipo_imagem(nome):
-    n = nome.lower()
-    if 'medida' in n and 'fratura' in n:
+    n = nome.lower().replace('_', ' ')
+    if 'medida da trinca' in n:                                   # CT16/CT22: vista lateral com cotas
+        return 'entalhe', 'Vista lateral do entalhe e da trinca'
+    if 'pre-trinca' in n or 'pré-trinca' in n or 'pretrinca' in n:  # antes de "medida … trinca": "medida pre-trinca L1"
+        lado = re.search(r'\b(L\d)\b', nome) or re.search(r'lado\s*0?(\d)', n)   # "L1" ou "_pretrinca_lado01"
+        if lado:
+            return 'pretrinca', 'Pré-trinca por fadiga — face ' + (lado.group(1) if lado.group(1).startswith('L') else 'L' + lado.group(1))
+        return 'pretrinca', 'Entalhe e pré-trinca por fadiga (vista lateral)'
+    if 'medida' in n and ('fratura' in n or 'trinca' in n):       # "medida fratura", "TRINCA_MEDIDA", "TRINCA_LADO1_medida"
         return 'medicao', 'Superfície de fratura com as nove medidas de a_j'
-    if 'fratura' in n:
+    if 'fratura' in n or n.startswith('trinca'):
         return 'fratura', 'Superfície de fratura'
-    if 'pre-trinca' in n or 'pré-trinca' in n:
-        lado = re.search(r'\b(L\d)\b', nome)
-        return 'pretrinca', 'Pré-trinca por fadiga' + (f' — face {lado.group(1)}' if lado else '')
-    if 'entalhe' in n or 'medida da trinca' in n or n.startswith('image'):
+    lado = re.search(r'lado\s*(\d)(?:\s*-\s*(\d))?', n)                # CT17/CT18: "… - LADO 1 - 2.tif"
+    if lado:
+        return 'pretrinca', f'Pré-trinca por fadiga — face L{lado.group(1)}' + (f' (vista {lado.group(2)})' if lado.group(2) else ' (vista 1)')
+    if 'entalhe' in n or n.startswith('image'):
         return 'entalhe', 'Vista lateral do entalhe e da trinca'
     return 'outra', 'Imagem'
 
 
 def processar(pasta, versao, avisos):
     nome = os.path.basename(pasta).strip()                        # "CT16 4CL"
-    m = re.match(r'(CT\s*\d+)\s*(\d+)\s*([A-Z]+)$', nome, re.I)
+    m = re.match(r'(CT\s*\d+)[\s-]*(\d+)\s*([A-Z]+)$', nome, re.I)        # "CT16 4CL" ou "CT17-4CL"
     if not m:
         avisos.append(f'Pasta "{nome}": nome fora do padrão "CTnn <σ%><orientação>"; ignorada.')
         return None, None
     cp, alvo, ori = m.group(1).replace(' ', '').upper(), int(m.group(2)), m.group(3).upper()
-    xl = [x for x in glob.glob(os.path.join(pasta, '*.xls*')) if not os.path.basename(x).startswith('~$')]
+    xl = sorted((x for x in glob.glob(os.path.join(pasta, '**', '*.xls*'), recursive=True)   # também em subpasta (CT18)
+                 if not os.path.basename(x).startswith('~$')), key=lambda x: x.count(os.sep))
     if not xl:
         avisos.append(f'{nome}: planilha .xlsm não encontrada.')
         return None, None
@@ -287,7 +302,8 @@ def processar(pasta, versao, avisos):
     for f in glob.glob(os.path.join(dest, '*')):
         os.remove(f)
     imagens, vistos = [], {}
-    for p in sorted(glob.glob(os.path.join(pasta, '*.png')) + glob.glob(os.path.join(pasta, '*.jpg'))):
+    for p in sorted(x for x in glob.glob(os.path.join(pasta, '**', '*'), recursive=True)
+                    if os.path.splitext(x)[1].lower() in EXT_IMG):
         h = sha(p)
         arq = os.path.basename(p)
         if arq in EXCLUIR_IMAGENS.get(cp, ()):
@@ -298,6 +314,8 @@ def processar(pasta, versao, avisos):
         vistos[h] = arq
         base = re.sub(r'^\s*' + re.escape(nome) + r'\s*', '', arq, flags=re.I)
         tipo, titulo = tipo_imagem(base)
+        if (cp, arq) in TIPO_ARQUIVO:
+            tipo, titulo = TIPO_ARQUIVO[(cp, arq)], {'entalhe': 'Vista lateral do entalhe e da trinca'}.get(TIPO_ARQUIVO[(cp, arq)], titulo)
         nimg = re.search(r'\b(\d)\b', os.path.splitext(base)[0])
         if nimg and tipo == 'fratura':
             titulo += f' — {nimg.group(1)}'
@@ -312,14 +330,16 @@ def processar(pasta, versao, avisos):
                         'px': [w, hh], 'czi': os.path.basename(czi) if os.path.exists(czi) else None})
     # mesma ordem de apresentação para todos os CPs: fratura com medidas, fratura, entalhe, pré-trinca, outras
     ORDEM_TIPO = {'medicao': 0, 'fratura': 1, 'entalhe': 2, 'pretrinca': 3, 'outra': 4}
-    imagens.sort(key=lambda im: (ORDEM_TIPO.get(im['tipo'], 9), im['arquivo'].lower()))
-    for p in glob.glob(os.path.join(pasta, '*.czi')):
-        if not os.path.exists(os.path.splitext(p)[0] + '.png'):
+    imagens.sort(key=lambda im: (ORDEM_TIPO.get(im['tipo'], 9), im['titulo'], im['arquivo'].lower()))
+    for p in glob.glob(os.path.join(pasta, '**', '*.czi'), recursive=True):
+        b = os.path.splitext(p)[0]
+        if not any(os.path.exists(b + e) for e in EXT_IMG):
             avisos.append(f'{nome}: "{os.path.basename(p)}" existe só em .czi (formato Zeiss), sem .png; '
                           f'não exibida. Exporte em PNG para incluir.')
 
     reg_out = {
-        'cp': cp, 'nome': nome, 'alvo': alvo, 'orient': ORIENT.get(ori, ori), 'orient_codigo': ori,
+        # nome exibido padronizado ("CT23 6CL"); o nome real da pasta fica em 'pasta'
+        'cp': cp, 'nome': f'{cp} {alvo}{ori}', 'alvo': alvo, 'orient': ORIENT.get(ori, ori), 'orient_codigo': ori,
         'pasta': os.path.basename(pasta), 'planilha': os.path.relpath(xl[0], PASTA),
         'ensaio': ensaio, 'geom': geom, 'props': props, 'registro': reg, 'calc': calculo,
         'resultado': resultado,          # situação de qualificação e critérios da norma não vão para o site

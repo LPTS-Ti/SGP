@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fase Sigma — Resultados</title>
+<meta name="description" content="Resultados experimentais do Projeto Fase Sigma para aço inoxidável superduplex UNS S32750: microestrutura, Charpy, tração e CTOD.">
+<meta name="keywords" content="aço superduplex, UNS S32750, fase sigma, ensaio de tração, Rp0,2, resistência à tração, Charpy, CTOD">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="css/kit1.css?v=1795712939">
+<link rel="stylesheet" href="css/kit1.css?v=1796052085">
 <link rel="stylesheet" href="css/charpy.css?v=1795786018">
-<link rel="stylesheet" href="css/tracao.css?v=1795802922">
-<link rel="stylesheet" href="css/ctod.css?v=1795781672">
-<link rel="stylesheet" href="css/comorecebido.css?v=1795714089">
+<link rel="stylesheet" href="css/tracao.css?v=1796056277">
+<link rel="stylesheet" href="css/ctod.css?v=1796149947">
+<link rel="stylesheet" href="css/comorecebido.css?v=1796054534">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -764,6 +766,7 @@
         <div class="tr-vistas" id="tr-exibir" role="group" aria-label="Gráficos exibidos">
           <span class="f-lbl">Exibir</span>
           <button type="button" class="chip on" data-x="ext" aria-pressed="true">Extensômetro</button>
+          <a href="#" class="tr-toggle on" id="tr-offset-toggle" data-tr-paralela role="button" aria-pressed="true">offset (0,2%)</a>
           <button type="button" class="chip" data-x="maq" aria-pressed="false">Máquina (deslocamento)</button>
         </div>
         <div class="tr-graficos">
@@ -778,7 +781,6 @@
             <div class="ch-tip" hidden></div>
           </figure>
         </div>
-        <p class="tr-nota" id="tr-nota"></p>
       </div>
       <aside class="ch-side">
         <h3>Média por grupo</h3>
@@ -836,9 +838,10 @@
       <div class="ch-top-r">
         <div class="k1-tools">
           <span class="k1-badge" id="tr-badge" hidden>alterações não salvas em arquivo</span>
-          <button class="btn" id="tr-edit" type="button">Editar</button>
+          <button class="btn" id="tr-edit" type="button" hidden>Editar</button>
           <button class="btn ghost" id="tr-save" type="button" hidden>Salvar arquivo</button>
           <button class="btn ghost" id="tr-reset" type="button" hidden>Descartar</button>
+          <button class="btn ghost" id="tr-csv" type="button">Baixar CSV</button>
         </div>
         <nav class="cond-tabs ch-views" aria-label="Visualização">
           <a href="#tracao" data-goto="tracao">Curvas</a>
@@ -848,10 +851,20 @@
       </div>
     </div>
     <div class="ch-filters" data-tr-filtros></div>
+    <div class="tr-data-meta" data-tr-meta aria-label="Versão e situação dos dados de tração"></div>
+    <div class="tr-disclosure" role="note">
+      <strong>Como ler a tabela</strong>
+      <span>O valor principal de E e Rp0,2 é recalculado pelo projeto a partir dos sinais brutos. O resultado do relatório MTS aparece abaixo e não é substituído pelo recálculo.</span>
+      <details class="tr-method">
+        <summary>Metodologia, limitações e rastreabilidade</summary>
+        <p>E é obtido por regressão linear entre 20 e 80 MPa; Rp0,2 usa a reta paralela deslocada de 0,2%; Rm usa Fmax/S0. Ag é estimado pelo deslocamento do atuador após a retirada do extensômetro. Clique no identificador de um CP para consultar arquivo-fonte, hash, janela de ajuste e R².</p>
+        <p>Norma integral do ensaio, temperatura, incerteza de medição, número de laudo, responsável técnico e acreditação ISO/IEC 17025 não estão identificados neste conjunto. Os resultados recalculados não substituem um laudo aprovado.</p>
+      </details>
+    </div>
     <div class="ch-table-wrap k1-table-wrap">
       <table class="k1-table ch-table tr-table" id="tr-table"></table>
     </div>
-    <p class="tr-nota">Valores calculados a partir dos arquivos brutos da MTS; abaixo, em cinza, o valor do relatório MTS (laranja quando diverge mais de 3 %). Ag só é estimado com o comprimento útil Lc.</p>
+    <p class="tr-nota">Diferenças superiores a 3% recebem o marcador “revisar”. Ag só é estimado com o comprimento útil Lc. O CSV inclui valores recalculados, valores do relatório MTS e referência do arquivo-fonte.</p>
   </section>
 
   <!-- ===================== SEÇÃO 05 · CTOD ===================== -->
@@ -988,17 +1001,22 @@
 <script src="dados/kit1.js?v=1795785504"></script>
 <script src="dados/kit1-campos.js?v=1795785396"></script>
 <script src="js/kit1.js?v=1795712939"></script>
+<script src="dados/kit1-ebsd.js?v=1796047974"></script>
+<script src="js/kit1-ebsd.js?v=1796052832"></script>
 <script src="dados/charpy.js?v=1795634254"></script>
 <script src="dados/charpy-micro.js?v=1795647724"></script>
 <script src="js/charpy.js?v=1795786018"></script>
 <script src="dados/tracao.js?v=1795805516"></script>
 <script src="dados/tracao-curvas.js?v=1795634820"></script>
-<script src="js/tracao.js?v=1795805516"></script>
+<script src="dados/tracao-fotos.js?v=1796056277"></script>
+<script src="js/tracao.js?v=1796056277"></script>
 <script src="dados/como-recebido.js?v=1795714089"></script>
 <script src="js/comorecebido.js?v=1795714089"></script>
-<script src="dados/ctod.js?v=1795726333"></script>
-<script src="dados/ctod-curvas.js?v=1795726333"></script>
-<script src="js/ctod.js?v=1795781747"></script>
+<script src="dados/cr-ebsd.js?v=1796143498"></script>
+<script src="js/cr-ebsd.js?v=1796141809"></script>
+<script src="dados/ctod.js?v=1796149947"></script>
+<script src="dados/ctod-curvas.js?v=1796149947"></script>
+<script src="js/ctod.js?v=1796149978"></script>
 <script>
   // Navegação simples por teclado / clique / toque. Novos slides = novas <section class="slide">.
   (function () {

@@ -13,6 +13,7 @@
   if (!base || !CURVAS || !document.getElementById('tr-chart')) return;
   const KEY = 'faseSigma.tracao';
   const NS = 'http://www.w3.org/2000/svg';
+  const ADMIN = new URLSearchParams(window.location.search).get('edit') === '1';
 
   /* mesmas cores do Charpy (paleta validada para o fundo escuro); L contínua, C tracejada */
   const COND = {
@@ -43,7 +44,9 @@
     });
     return d;
   }
-  let data = carregar();
+  // O modo público ignora qualquer edição antiga do localStorage. A edição só é
+  // habilitada explicitamente com ?edit=1, evitando que um ajuste local pareça oficial.
+  let data = ADMIN ? carregar() : clone(base);
   const alvos = () => [...new Set(data.cps.map(c => c.alvo))].sort((a, b) => a - b);
 
   const filtro = { alvos: new Set(alvos()), dir: 'ambas', complac: false };
@@ -61,6 +64,10 @@
   };
   // data da MTS (m/d/aaaa h:mm:ss AM) → dd/mm/aaaa
   const dataBR = (t) => { const m = /^(\d+)\/(\d+)\/(\d+)/.exec(t || ''); return m ? `${m[2].padStart(2, '0')}/${m[1].padStart(2, '0')}/${m[3]}` : (t || ''); };
+  const dataGeracaoBR = (t) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/.exec(t || '');
+    return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : (t || 'não identificada');
+  };
   const grupo = (c) => `${c.alvo}${c.dir}`;
   const grupoNome = (g) => `${COND[g[0]]?.curto ?? g[0] + '%'} ${g[1]}`;
   const visivel = (c) => filtro.alvos.has(c.alvo) && (filtro.dir === 'ambas' || c.dir === filtro.dir);
@@ -68,6 +75,40 @@
   const COR_CLARO = { 0: '#6b7580', 2: '#2a6fc9', 4: '#c94f1e', 6: '#13835c' };
   const corDe = (c) => COR_CLARO[c.alvo] || COND[c.alvo]?.cor || '#888';
   const FUNDO = '#ffffff';
+
+  function renderMeta() {
+    const total = data.cps.length;
+    document.querySelectorAll('[data-tr-meta]').forEach(box => {
+      box.innerHTML = `
+        <span><b>Conjunto</b> ${total} CPs</span>
+        <span><b>Atualização dos dados</b> ${esc(dataGeracaoBR(data.gerado))}</span>
+        <span><b>Algoritmo</b> v${esc(data.versao_algoritmo || 'não identificada')}</span>
+        <span class="tr-status"><b>Situação</b> resultados experimentais; recálculos não substituem laudo</span>`;
+    });
+  }
+
+  const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csvNum = (v, d) => v == null || Number.isNaN(Number(v)) ? '' : Number(Number(v).toFixed(d));
+  function baixarCsv() {
+    const cab = ['CP', 'Condição', 'Direção', 'Test Run', 'Data', 'Largura (mm)', 'Espessura (mm)', 'S0 (mm²)', 'Lc (mm)',
+      'E recalculado (GPa)', 'E relatório MTS (GPa)', 'Rp0,2 recalculado (MPa)', 'Rp0,2 relatório MTS (MPa)',
+      'Rm recalculado (MPa)', 'Rm relatório MTS (MPa)', 'Fmax (kN)', 'A (%)', 'A relatório MTS (%)',
+      'Arquivo-fonte registrado', 'SHA-256 da fonte', 'Observação'];
+    const linhas = data.cps.map(c => {
+      const p = props(c), arq = c.arquivos?.find(a => /\.xlsx$/i.test(a.nome));
+      return [c.cp, c.alvo === 0 ? 'Sem tratamento' : `${c.alvo}% σ`, DIR[c.dir]?.nome || c.dir, c.test_run, c.data,
+        csvNum(c.largura, 3), csvNum(c.espessura, 3), csvNum(p.S0, 5), csvNum(c.Lc, 2),
+        csvNum(p.E, 2), csvNum(c.mts?.E_GPa, 2), csvNum(p.Rp02, 1), csvNum(c.mts?.Rp02, 5),
+        csvNum(p.Rm, 1), csvNum(c.mts?.Rm, 5), csvNum(p.Fmax, 4), csvNum(c.A, 2), csvNum(c.mts?.A, 5),
+        c.relatorio || arq?.nome, arq?.sha256, c.obs];
+    });
+    const txt = '\uFEFF' + [cab, ...linhas].map(l => l.map(csvCell).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+    a.download = `tracao-resultados-${(data.gerado || 'sem-data').slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
 
   /* ---------- cálculos que dependem dos campos editáveis ---------- */
   const area = (c) => (c.largura && c.espessura) ? c.largura * c.espessura : c.area;
@@ -183,7 +224,7 @@
     maq: { id: 'tr-chart-maq', svg: 'tr-svg-maq', zoom: null, escala: null, pontos: [] },
   };
   let exibir = 'ext';
-  let mostrarParalela = true;     // linha de offset de 0,2 % (Rp0,2) no gráfico do extensômetro (link abaixo do gráfico)
+  let mostrarParalela = true;     // linha de offset de 0,2 % (Rp0,2) no gráfico do extensômetro
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-tr-paralela]');
     if (!a) return;
@@ -201,6 +242,8 @@
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
     });
     for (const k in GRAF) $(GRAF[k].id).hidden = !visiveis().includes(k);
+    const offset = $('tr-offset-toggle');
+    if (offset) offset.hidden = exibir !== 'ext';
     // um gráfico só: ocupa a área toda; os dois: cada um com altura própria, um abaixo do outro (a coluna rola)
     document.querySelector('.tr-graficos')?.classList.toggle('dois', visiveis().length > 1);
   }
@@ -375,13 +418,12 @@
   function renderGrafico() {
     aplicarExibir();
     visiveis().forEach(desenhar);
-    const nota = $('tr-nota');
-    nota.innerHTML = [
-      visiveis().includes('ext') && `<b>Extensômetro:</b> ◆ Rp0,2 · <a href="#" class="tr-toggle${mostrarParalela ? ' on' : ''}" data-tr-paralela role="button" aria-pressed="${mostrarParalela}">${mostrarParalela ? '◼ Ocultar' : '◻ Mostrar'} linha de offset (0,2 %)</a>` +
-        '',
-      visiveis().includes('maq') && '<b>Máquina:</b> ○ retirada do extensômetro · ■ força máxima (Rm) · ensaio completo até a ruptura',
-    ].filter(Boolean).join('<br>') +
-      '<br><span class="tr-zoom-dica">Zoom: roda do mouse sobre o ponto desejado · arrastar move o gráfico ampliado · Shift+arrastar amplia uma área · duplo clique ou "Ajustar" volta a 100 %</span>';
+    const offset = $('tr-offset-toggle');
+    if (offset) {
+      offset.classList.toggle('on', mostrarParalela);
+      offset.setAttribute('aria-pressed', String(mostrarParalela));
+      offset.title = mostrarParalela ? 'Ocultar linha de offset de 0,2%' : 'Mostrar linha de offset de 0,2%';
+    }
     renderMedias();
   }
 
@@ -409,13 +451,16 @@
     // vista inteira (100 %)
     let X1 = Math.max(ext ? 0.1 : 1, ...series.map(s => Math.max(...s.xs))) * 1.03;
     let Y1 = Math.max(100, ...series.map(s => Math.max(...s.ys))) * 1.08;
-    let px = passoBom(X1, Math.max(3, Math.min(10, iw / 95))), py = passoBom(Y1, Math.max(4, Math.min(8, ih / 55)));
+    // No extensômetro, a vista integral usa graduação fixa de 0,2% no eixo X.
+    // Em ampliações menores que 0,4%, a graduação volta a ser adaptativa para o zoom continuar legível.
+    let px = ext ? 0.2 : passoBom(X1, Math.max(3, Math.min(10, iw / 95)));
+    let py = passoBom(Y1, Math.max(4, Math.min(8, ih / 55)));
     X1 = Math.ceil(X1 / px) * px; Y1 = Math.ceil(Y1 / py) * py;
     const base = { X0: 0, X1, Y0: 0, Y1 };
     let X0 = 0, Y0 = 0;
     if (G.zoom) {
       ({ x0: X0, x1: X1, y0: Y0, y1: Y1 } = G.zoom);
-      px = passoBom(X1 - X0, Math.max(3, Math.min(10, iw / 95)));
+      px = ext && X1 - X0 >= 0.4 ? 0.2 : passoBom(X1 - X0, Math.max(3, Math.min(10, iw / 95)));
       py = passoBom(Y1 - Y0, Math.max(4, Math.min(8, ih / 55)));
     }
     G.escala = { M, iw, ih, X0, X1, Y0, Y1, base };
@@ -560,13 +605,48 @@
   }
 
   /* ---------- tabela dos CPs ---------- */
+  // foto do CP rompido (dados/tracao-fotos.js): miniatura na coluna Obs.; clique amplia
+  const FOTOS = window.FOTOS_TRACAO || {};
+  const fotoBtn = (c) => { const f = FOTOS[c.cp]; return f
+    ? `<button type="button" class="mthumb tr-foto" data-tr-foto="${esc(c.cp)}" title="Ampliar a foto do rompimento de ${esc(c.cp)}"><img src="${esc(f.mini)}" alt="CP ${esc(c.cp)} rompido" loading="lazy"><span>Rompimento</span></button>`
+    : ''; };
+  const lbFoto = document.createElement('div');
+  lbFoto.className = 'lb tr-lb';
+  lbFoto.innerHTML = '<div class="lb-pair"></div><p class="lb-cap"></p><button class="lb-close" type="button" aria-label="Fechar">✕</button>';
+  document.body.appendChild(lbFoto);
+  let fotoAtual = null;
+  const fotoLista = () => [...document.querySelectorAll('[data-tr-foto]')].map(b => b.dataset.trFoto).filter((v, i, a) => a.indexOf(v) === i);
+  function abrirFoto(cp) {
+    const f = FOTOS[cp]; if (!f) return;
+    const c = data.cps.find(x => x.cp === cp), lista = fotoLista(), i = lista.indexOf(cp);
+    fotoAtual = cp;
+    lbFoto.querySelector('.lb-pair').innerHTML = `<figure><img src="${esc(f.src)}" alt="CP ${esc(cp)} rompido"></figure>`;
+    lbFoto.querySelector('.lb-cap').innerHTML = `<b>${esc(cp)}</b> · ${esc(COND[c?.alvo]?.nome ?? '')} · ${esc(DIR[c?.dir]?.nome || c?.dir || '')} · CP rompido` +
+      (c?.A != null ? ` · A = ${br(c.A, 1)} %` : '') + ` <span class="fv-meta">${esc(f.arquivo)}</span>` +
+      (lista.length > 1 ? ` <span class="lb-hint">${i + 1} / ${lista.length} · ← → para navegar · Esc para fechar</span>` : '');
+    lbFoto.classList.add('open');
+  }
+  const fecharFoto = () => { lbFoto.classList.remove('open'); fotoAtual = null; };
+  lbFoto.addEventListener('click', (e) => { if (!e.target.closest('img')) fecharFoto(); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-tr-foto]'); if (b) abrirFoto(b.dataset.trFoto); });
+  document.addEventListener('keydown', (e) => {
+    if (!fotoAtual) return;
+    if (e.key === 'Escape') fecharFoto();
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault(); e.stopPropagation();
+      const l = fotoLista(), i = l.indexOf(fotoAtual);
+      abrirFoto(l[(i + (e.key === 'ArrowRight' ? 1 : -1) + l.length) % l.length]);
+    }
+  }, true);
+
   const inp = (c, campo, val, cls = '') =>
     `<input class="${cls}" data-cp="${esc(c.cp)}" data-campo="${campo}" value="${esc(val === null || val === undefined ? '' : String(val).replace('.', ','))}" ${campo === 'obs' ? '' : 'inputmode="decimal"'} aria-label="${campo} ${esc(c.cp)}">`;
-  // valor calculado + valor do relatório MTS (destacado se a diferença passar de 3 %)
+  // Valor recalculado + valor do relatório MTS. O texto mantém a distinção acessível
+  // mesmo quando a cor de destaque não é percebida.
   const comMts = (v, mts, d) => {
     if (v == null) return '<span class="nd">—</span>';
-    const dif = mts != null && v ? Math.abs(v - mts) / v : 0;
-    return `${br(v, d)}${mts != null ? `<small class="mts ${dif > .03 ? 'diff' : ''}" title="Relatório MTS">MTS ${br(mts, d)}</small>` : ''}`;
+    const dif = mts != null && mts ? Math.abs(v - mts) / Math.abs(mts) : 0;
+    return `<span class="tr-primary">${br(v, d)}<small>recalculado</small></span>${mts != null ? `<small class="mts ${dif > .03 ? 'diff' : ''}" title="Resultado registrado no relatório MTS">Relatório MTS ${br(mts, d)}${dif > .03 ? ' · revisar' : ''}</small>` : ''}`;
   };
 
   function renderTabela() {
@@ -574,7 +654,7 @@
     const cab = `<thead><tr class="grp">
         <th class="c-cond">CP</th><th>Ensaio</th>
         <th>Largura (mm)</th><th>Espessura (mm)</th><th>S0 (mm²)</th><th title="Comprimento útil (paralelo) do CP">Lc (mm)</th>
-        <th>E (GPa)</th><th>Rp0,2 (MPa)</th><th>Rm (MPa)</th><th>Fmax (kN)</th>
+        <th>E recalc. (GPa)</th><th>Rp0,2 recalc. (MPa)</th><th>Rm (MPa)</th><th>Fmax (kN)</th>
         <th title="Alongamento plástico na força máxima, estimado pelo atuador (requer Lc)">Ag (%)</th>
         <th title="Alongamento após fratura medido no CP (ISO 6892-1, anexo H)">A (%)</th>
         <th class="c-sit">Obs.</th></tr></thead>`;
@@ -583,22 +663,30 @@
     const corpo = gs.map(({ g, cps }) => {
       const cor = COND[g[0]]?.cor || '#888';
       const linhas = cps.map(c => {
-        const p = props(c);
+        const p = props(c), arq = c.arquivos?.find(a => /\.xlsx$/i.test(a.nome));
+        const rastreio = [
+          `<b>Fonte registrada:</b> ${esc(c.relatorio || arq?.nome || 'não identificada')}`,
+          `<b>SHA-256:</b> <code>${esc(arq?.sha256 || 'não identificado')}</code>`,
+          `<b>Janela de E:</b> ${c.calc.E_janela_MPa ? esc(c.calc.E_janela_MPa.join('–')) + ' MPa' : 'não identificada'}`,
+          `<b>R²:</b> ${c.calc.E_r2 != null ? esc(br(c.calc.E_r2, 5)) : 'não identificado'}`,
+          `<b>Limitações:</b> temperatura, incerteza, número de laudo, responsável técnico e acreditação não identificados neste conjunto.`
+        ].join('<span aria-hidden="true"> · </span>');
         return `<tr data-row="${esc(c.cp)}">
-          <td class="c-cond"><b>${esc(c.cp)}</b></td>
-          <td class="tt">${esc(c.test_run || '')}<br><small>${esc(dataBR(c.data))}</small></td>
-          <td>${editing ? inp(c, 'largura', c.largura) : br(c.largura, 2)}</td>
-          <td>${editing ? inp(c, 'espessura', c.espessura) : br(c.espessura, 2)}</td>
-          <td class="calc" data-calc="S0">${br(p.S0, 2)}</td>
-          <td>${editing ? inp(c, 'Lc', c.Lc) : c.Lc ? br(c.Lc, 1) : '<span class="nd" title="a informar">pendente</span>'}</td>
-          <td data-calc="E">${comMts(p.E, c.mts.E_GPa, 1)}</td>
-          <td data-calc="Rp02" class="en">${comMts(p.Rp02, c.mts.Rp02, 0)}</td>
-          <td data-calc="Rm" class="en">${comMts(p.Rm, c.mts.Rm, 0)}</td>
-          <td>${br(p.Fmax, 2)}</td>
-          <td data-calc="Ag">${p.Ag != null ? `${br(p.Ag, 1)}<small class="mts">estimado</small>` : '<span class="nd">—</span>'}</td>
-          <td>${editing ? inp(c, 'A', c.A) : comMts(c.A, null, 2)}${!editing && c.mts.A != null && c.A !== c.mts.A ? `<small class="mts diff" title="Relatório MTS">MTS ${br(c.mts.A, 2)}</small>` : ''}</td>
-          <td class="c-sit">${editing ? inp(c, 'obs', c.obs, 'txt') : esc(c.obs || '')}</td>
-        </tr>`;
+          <td class="c-cond" data-label="CP"><button type="button" class="tr-cp-link" data-tr-detail="${esc(c.cp)}" aria-expanded="false" title="Mostrar rastreabilidade de ${esc(c.cp)}">${esc(c.cp)}</button></td>
+          <td class="tt" data-label="Ensaio">${esc(c.test_run || '')}<br><small>${esc(dataBR(c.data))}</small></td>
+          <td data-label="Largura (mm)">${editing ? inp(c, 'largura', c.largura) : br(c.largura, 2)}</td>
+          <td data-label="Espessura (mm)">${editing ? inp(c, 'espessura', c.espessura) : br(c.espessura, 2)}</td>
+          <td class="calc" data-calc="S0" data-label="S0 (mm²)">${br(p.S0, 2)}</td>
+          <td data-label="Lc (mm)">${editing ? inp(c, 'Lc', c.Lc) : c.Lc ? br(c.Lc, 1) : '<span class="nd" title="a informar">pendente</span>'}</td>
+          <td data-calc="E" data-label="E (GPa)">${comMts(p.E, c.mts.E_GPa, 1)}</td>
+          <td data-calc="Rp02" data-label="Rp0,2 (MPa)" class="en">${comMts(p.Rp02, c.mts.Rp02, 0)}</td>
+          <td data-calc="Rm" data-label="Rm (MPa)" class="en">${comMts(p.Rm, c.mts.Rm, 0)}</td>
+          <td data-label="Fmax (kN)">${br(p.Fmax, 2)}</td>
+          <td data-calc="Ag" data-label="Ag (%)">${p.Ag != null ? `${br(p.Ag, 1)}<small class="mts">estimado</small>` : '<span class="nd">—</span>'}</td>
+          <td data-label="A (%)">${editing ? inp(c, 'A', c.A) : `<span class="tr-primary">${br(c.A, 2)}<small>${c.obs?.includes('remedido') ? 'remedido' : 'informado'}</small></span>`}${!editing && c.mts.A != null && c.A !== c.mts.A ? `<small class="mts diff" title="Resultado registrado no relatório MTS">Relatório MTS ${br(c.mts.A, 2)} · revisar</small>` : ''}</td>
+          <td class="c-sit" data-label="Observação">${editing ? inp(c, 'obs', c.obs, 'txt') : `${fotoBtn(c)}<span class="obs-txt">${esc(c.obs || 'Sem observação registrada.')}</span>`}</td>
+        </tr>
+        <tr class="tr-detail-row" data-tr-detail-row="${esc(c.cp)}" hidden><td colspan="13"><div class="tr-detail-content">${rastreio}</div></td></tr>`;
       }).join('');
       const ps = cps.map(props), st = (k) => stats(ps.map(p => p[k]));
       const m = (k, d, u) => { const s = st(k); return s ? `${k === 'Rp02' ? 'Rp0,2' : k} <b>${br(s.m, d)}${u}</b>${s.sd ? ` ± ${br(s.sd, d)}` : ''}` : ''; };
@@ -610,6 +698,17 @@
     }).join('');
     $('tr-table').innerHTML = cab + (corpo || '<tbody><tr><td colspan="13" class="nd">Nenhum CP com os filtros atuais.</td></tr></tbody>');
   }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tr-detail]');
+    if (!b) return;
+    const row = document.querySelector(`[data-tr-detail-row="${CSS.escape(b.dataset.trDetail)}"]`);
+    if (!row) return;
+    const abrir = row.hidden;
+    row.hidden = !abrir;
+    b.setAttribute('aria-expanded', String(abrir));
+    b.textContent = `${b.dataset.trDetail}${abrir ? ' −' : ''}`;
+  });
 
   document.addEventListener('change', (e) => {
     const el = e.target.closest('#tr-table input[data-campo]');
@@ -835,12 +934,18 @@ window.DADOS_TRACAO = ${JSON.stringify(data, null, 1)};
     if (e.target.closest && e.target.closest('#tr-comp-svg .hit')) $('tr-comp-tip').hidden = true;
   });
 
-  function tudo() { renderFiltros(); renderCtrl(); renderGrafico(); renderComp(); renderTabela(); }
+  function tudo() { renderFiltros(); renderMeta(); renderCtrl(); renderGrafico(); renderComp(); renderTabela(); }
 
-  $('tr-edit').addEventListener('click', () => setEditing(!editing));
-  $('tr-save').addEventListener('click', saveFile);
-  $('tr-reset').addEventListener('click', reset);
-  $('tr-badge').hidden = JSON.stringify(editaveis(data)) === JSON.stringify(editaveis(base));
+  if (ADMIN) {
+    $('tr-edit').hidden = false;
+    $('tr-edit').addEventListener('click', () => setEditing(!editing));
+    $('tr-save').addEventListener('click', saveFile);
+    $('tr-reset').addEventListener('click', reset);
+    $('tr-badge').hidden = JSON.stringify(editaveis(data)) === JSON.stringify(editaveis(base));
+  } else {
+    ['tr-edit', 'tr-save', 'tr-reset', 'tr-badge'].forEach(id => { if ($(id)) $(id).hidden = true; });
+  }
+  $('tr-csv').addEventListener('click', baixarCsv);
   ligarZoom('ext'); ligarZoom('maq');
   for (const k in GRAF) new ResizeObserver(() => desenhar(k)).observe($(GRAF[k].id));
   new ResizeObserver(() => renderComp()).observe($('tr-comp-chart'));
